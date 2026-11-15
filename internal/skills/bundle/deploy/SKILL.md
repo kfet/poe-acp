@@ -109,6 +109,11 @@ ExecStart=%h/.local/bin/poe-acp -http-addr 127.0.0.1:8080 -agent-cmd "fir --mode
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2s
+# Memory pressure: agent sessions inherit this score, so the kernel kills a
+# big agent session first; OOMPolicy=continue keeps the bot up when that
+# happens (the default stops the whole unit).
+OOMScoreAdjust=500
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target
@@ -424,6 +429,11 @@ ExecStart=%h/.local/bin/poe-acp \
   --config %h/.config/poe-acp/bot-foo/config.json
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
+# Memory pressure: agent sessions inherit this score, so the kernel kills a
+# big agent session first; OOMPolicy=continue keeps the bot up when that
+# happens (the default stops the whole unit).
+OOMScoreAdjust=500
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target
