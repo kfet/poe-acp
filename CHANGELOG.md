@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.83.1] - 2026-12-07
+
 ### Fixed
 
 - deps: `github.com/kfet/acp-kit` v0.54.0 → v0.54.2: creating two conversation dirs at once no longer fails with "file exists"; a sink wrapped by `TurnLiveness.Wrap` now forwards agent notices (this relay's turn path does not wrap, so it was unaffected; a test now guards it).
