@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-07
+
 ### Added
 - Login preflight: before a conversation gets a new agent session (first message, rebuild, recovery — never per message) the relay asks the agent's ACP `auth/status` via `command.Broker.LoginNeeded`; if the user must sign in, the turn is answered with the login offer and no session is created. Agents without `auth/status`, and pooled hosts (their own agent and sign-in), are unaffected.
 - Agent notices (acp-kit notices and stable ACP `notice` updates, e.g. rate-limit retries) now show as the live spinner label during a turn, ⚠️ for warnings/errors; never in the answer, dropped outside a turn. Before, the relay had no `NoticeSink` and dropped them all.
