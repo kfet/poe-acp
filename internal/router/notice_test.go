@@ -73,3 +73,34 @@ func TestRouter_SessionNoticeRelabelsSpinner(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A sink wrapped by acp-kit's turn clock (TurnLiveness.Wrap, which
+// convo's ProgressClock uses) must still hand notices to the session's
+// NoticeSink mid-turn. acp-kit < v0.54.1 hid NoticeSink behind the
+// wrapper, so every notice during a turn was dropped.
+func TestRouter_NoticeThroughLivenessWrap(t *testing.T) {
+	live, _, stop := client.StartTurnLiveness(context.Background(), client.TurnLivenessConfig{})
+	defer stop()
+	agent := newFakeAgent(func(_ context.Context, a *fakeAgent, sid acp.SessionId, _ string) (acp.StopReason, error) {
+		a.mu.Lock()
+		a.sinks[sid] = live.Wrap(a.sinks[sid])
+		a.mu.Unlock()
+		a.emitNotice(sid, client.Notice{Kind: client.NoticeKindSession, Level: "warning", Text: "Rate limited"})
+		a.emit(sid, "answer")
+		return acp.StopReasonEndTurn, nil
+	})
+	r, err := New(Config{Agent: agent, StateDir: t.TempDir(), SessionTTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &captureSink{}
+	if err := r.Prompt(context.Background(), "c1", "u", []Turn{{Role: "user", Content: "hi"}}, Options{}, sink); err != nil {
+		t.Fatal(err)
+	}
+	if len(sink.toolLabels) != 1 || sink.toolLabels[0] != "⚠️ Rate limited" {
+		t.Fatalf("labels = %q, want the wrapped notice", sink.toolLabels)
+	}
+	if got := sink.text.String(); got != "answer" {
+		t.Fatalf("answer = %q", got)
+	}
+}
