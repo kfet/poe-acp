@@ -243,7 +243,7 @@ func (f *fakeAgent) emitWithMeta(sid acp.SessionId, chunk string, meta map[strin
 	}
 	_ = sink.OnUpdate(context.Background(), acp.SessionNotification{
 		SessionId: sid,
-		Meta:      meta,
+		Meta:      mustMeta(meta),
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content: acp.TextBlock(chunk),
@@ -1847,13 +1847,13 @@ func TestRouter_ToolCallForwardsActivity(t *testing.T) {
 		// tool_call_update with only a kind (no title).
 		k := acp.ToolKindRead
 		a.emitUpdate(sid, acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-			ToolCallId: "t1", Kind: &k,
+			ToolCallId: "t1", Kind: acp.PatchSet(k),
 		}})
 		// tool_call_update carrying a Title (exercises the pointer-title
 		// path) that exceeds MaxTrailingFieldRunes and must be truncated.
 		longTitle := strings.Repeat("z", statusline.MaxTrailingFieldRunes+8)
 		a.emitUpdate(sid, acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-			ToolCallId: "t1", Title: &longTitle,
+			ToolCallId: "t1", Title: acp.PatchSet(longTitle),
 		}})
 		// tool_call with neither title nor kind → empty label (spinner
 		// falls back to the default verb).
@@ -2021,3 +2021,14 @@ func TestRouter_ClientCancelSuppressesErrorEvent(t *testing.T) {
 	}
 }
 func (s *eventSink) SuggestedReply(string) error { return nil }
+
+func mustMeta(m map[string]any) acp.Meta {
+	if m == nil {
+		return nil
+	}
+	meta, err := acp.NewMeta(m)
+	if err != nil {
+		panic(err)
+	}
+	return meta
+}

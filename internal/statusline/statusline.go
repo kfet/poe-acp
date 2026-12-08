@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	acp "github.com/coder/acp-go-sdk"
 	kit "github.com/kfet/acp-kit/statusline"
 )
 
@@ -60,7 +61,14 @@ func ProviderEmoji(slug string) string { return kit.ProviderEmoji(slug) }
 
 // ParseMeta extracts the v1 mood/plan fields from a session/update
 // _meta map.
-func ParseMeta(meta map[string]any) (mood, plan string, ok bool) { return kit.ParseMeta(meta) }
+// The kit parser decodes the json.RawMessage value itself.
+func ParseMeta(meta acp.Meta) (mood, plan string, ok bool) {
+	raw, present := meta[ExtensionID]
+	if !present {
+		return "", "", false
+	}
+	return kit.ParseMeta(map[string]any{ExtensionID: raw})
+}
 
 // Header renders the bare status line (no "Thinking…" suffix, no
 // markup). Returns "" when nothing would be shown — the caller then

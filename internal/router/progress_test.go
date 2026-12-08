@@ -53,7 +53,7 @@ func TestToolLines_DurableAndNewlineDelimited(t *testing.T) {
 		a.emitUpdate(sid, toolCall("t2", "Read router.go", acp.ToolKindRead))
 		k := acp.ToolKindRead
 		a.emitUpdate(sid, acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-			ToolCallId: "t2", Kind: &k,
+			ToolCallId: "t2", Kind: acp.PatchSet(k),
 		}})
 		a.emit(sid, "all green")
 	})
@@ -311,7 +311,7 @@ func toolUpdate(id string, status acp.ToolCallStatus, texts ...string) acp.Sessi
 		c = append(c, acp.ToolContent(acp.TextBlock(t)))
 	}
 	return acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-		ToolCallId: acp.ToolCallId(id), Status: &status, Content: c,
+		ToolCallId: acp.ToolCallId(id), Status: acp.PatchSet(status), Content: acp.PatchSet(c),
 	}}
 }
 
@@ -494,8 +494,8 @@ func TestToolDetails_UnknownCallIdStillRenders(t *testing.T) {
 	sink := promptWith(t, "c-detail-orphan", detailOpts, func(a *fakeAgent, sid acp.SessionId) {
 		st := acp.ToolCallStatusCompleted
 		a.emitUpdate(sid, acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-			ToolCallId: "zzz", Status: &st, Title: &title, Kind: &kind,
-			Content: []acp.ToolCallContent{acp.ToolContent(acp.TextBlock("3 matches"))},
+			ToolCallId: "zzz", Status: acp.PatchSet(st), Title: acp.PatchSet(title), Kind: acp.PatchSet(kind),
+			Content: acp.PatchSet([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock("3 matches"))}),
 		}})
 	})
 	if got, want := body(sink), "> `✓ Grep`\n> 3 matches"; got != want {
@@ -526,7 +526,7 @@ func TestToolDetails_StatuslessAndEmptyContent(t *testing.T) {
 	sink := promptWith(t, "c-detail-quiet", detailOpts, func(a *fakeAgent, sid acp.SessionId) {
 		a.emitUpdate(sid, toolCallWith("t1", "Bash", acp.ToolKindExecute, "", "  \n\n  "))
 		a.emitUpdate(sid, acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
-			ToolCallId: "t1", Content: []acp.ToolCallContent{acp.ToolContent(acp.TextBlock("no status"))},
+			ToolCallId: "t1", Content: acp.PatchSet([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock("no status"))}),
 		}})
 	})
 	if got, want := body(sink), "> `🔧 Bash`"; got != want {
@@ -792,52 +792,52 @@ func TestToolUpdateLabel_ContentFallback(t *testing.T) {
 	}{
 		{
 			name: "content used when title absent",
-			u: acp.SessionToolCallUpdate{Kind: &kind, Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Kind: acp.PatchSet(kind), Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock("wait poll 7: step 1/1 Bash\nnoise")),
-			}},
+			})},
 			want: "wait poll 7: step 1/1 Bash",
 		},
 		{
 			name: "whitespace collapsed and trimmed",
-			u: acp.SessionToolCallUpdate{Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock("  running\t\t bash  \nrest")),
-			}},
+			})},
 			want: "running bash",
 		},
 		{
 			name: "title still wins",
-			u: acp.SessionToolCallUpdate{Title: &title, Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Title: acp.PatchSet(title), Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock("progress note")),
-			}},
+			})},
 			want: "explicit title",
 		},
 		{
 			name: "oversize blob ignored, kind used instead",
-			u: acp.SessionToolCallUpdate{Kind: &kind, Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Kind: acp.PatchSet(kind), Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock(huge)),
-			}},
+			})},
 			want: string(acp.ToolKindExecute),
 		},
 		{
 			name: "non-text block skipped",
-			u: acp.SessionToolCallUpdate{Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolDiffContent("a.go", "new", "old"),
 				acp.ToolContent(acp.TextBlock("applying patch")),
-			}},
+			})},
 			want: "applying patch",
 		},
 		{
 			name: "blank content leaves label empty",
-			u: acp.SessionToolCallUpdate{Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock("   \n  ")),
-			}},
+			})},
 			want: "",
 		},
 		{
 			name: "long content capped at the trailing field width",
-			u: acp.SessionToolCallUpdate{Content: []acp.ToolCallContent{
+			u: acp.SessionToolCallUpdate{Content: acp.PatchSet([]acp.ToolCallContent{
 				acp.ToolContent(acp.TextBlock(strings.Repeat("q", statusline.MaxTrailingFieldRunes+10))),
-			}},
+			})},
 			want: strings.Repeat("q", statusline.MaxTrailingFieldRunes),
 		},
 	}

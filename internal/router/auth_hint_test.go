@@ -12,11 +12,8 @@ import (
 
 // authErr is the prompt error fir returns when no provider is connected.
 func authErr() error {
-	return &acp.RequestError{
-		Code:    authRequiredCode,
-		Message: "Authentication required",
-		Data:    map[string]any{"error": "no model selected. Use /login or set an API key environment variable"},
-	}
+	return acp.NewRequestError(authRequiredCode, "Authentication required",
+		map[string]any{"error": "no model selected. Use /login or set an API key environment variable"})
 }
 
 func runPromptWithErr(t *testing.T, promptErr error, hint func() string) *captureSink {

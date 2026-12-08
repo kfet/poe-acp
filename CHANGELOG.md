@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- Login preflight: before a conversation gets a new agent session (first message, rebuild, recovery — never per message) the relay asks the agent's ACP `auth/status` via `command.Broker.LoginNeeded`; if the user must sign in, the turn is answered with the login offer and no session is created. Agents without `auth/status`, and pooled hosts (their own agent and sign-in), are unaffected.
+- Agent notices (acp-kit notices and stable ACP `notice` updates, e.g. rate-limit retries) now show as the live spinner label during a turn, ⚠️ for warnings/errors; never in the answer, dropped outside a turn. Before, the relay had no `NoticeSink` and dropped them all.
+- `!status` shows a "signed in" line when the agent supports `auth/status` (rendered by the acp-kit broker).
+
+### Changed
+- acp-kit v0.50.0 → v0.54.0, acp-go-sdk v0.13.5 → v0.20.0: tool-call update fields are read as `acp.Patch` values, `_meta` as `acp.Meta` (status-line `ParseMeta` takes `acp.Meta`). Login waits and paste classification (kit v0.52.4/v0.53.0) come with the broker; poe-acp has no `Poster`, so an out-of-band sign-in is kept back with a note rather than announced.
+
+### Not adopted
+- kit v0.51/v0.52 `schedule` budgets and `relaytool` scheduling guidance: poe-acp implements no `command.Scheduler` (one HTTP request per turn, nothing to speak on later).
+- kit v0.54 `Logout`: the shared broker does not call the ACP `logout` method (`!logout` stays a passthrough to the agent's `/logout`); a change there belongs in acp-kit `command`, not here.
+
 ## [0.82.2] - 2026-11-12
 
 ### Changed

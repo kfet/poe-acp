@@ -363,6 +363,13 @@ type Config struct {
 	// failure. Called outside Router.mu; must be safe for concurrent
 	// use. If nil, or if it returns "", the raw error is surfaced.
 	AuthErrorHint func() string
+
+	// LoginNeeded, when set, is asked before a conversation gets a new
+	// agent session (not per message). need=true means the agent says
+	// the user is not signed in: the turn is answered with text (the
+	// login offer) and no session is created. Wired to
+	// command.Broker.LoginNeeded.
+	LoginNeeded func(ctx context.Context) (text string, need bool)
 	// Version is the relay build version, surfaced by !relay.
 	Version string
 	// AgentCmd is the ACP agent command line, surfaced by !relay.
@@ -670,6 +677,7 @@ type chunkMsg struct {
 	notif     acp.SessionNotification // chunk (when beginTurn == nil && endTurn == nil)
 	beginTurn *turnDef                // start-of-turn control message
 	endTurn   chan struct{}           // end-of-turn control message; drain closes to ack
+	notice    *client.Notice          // agent notice (client.NoticeSink)
 }
 
 // turnDef carries per-turn configuration forwarded to the drain goroutine.
@@ -880,6 +888,35 @@ func (s *sessionState) OnUpdate(_ context.Context, n acp.SessionNotification) er
 	return nil
 }
 
+// OnNotice implements client.NoticeSink: the agent's out-of-band
+// operational messages (acp-kit notices, stable ACP `notice` updates —
+// rate-limit retries, failed compaction). Like zulip-acp, a notice is
+// never part of the answer: it relabels the live keepalive spinner
+// (latest wins) and is dropped outside a turn, where Poe has no
+// connection to show it on. It goes through chunkCh so it stays
+// ordered with the turn's updates and touches td only on the drain
+// goroutine.
+func (s *sessionState) OnNotice(_ context.Context, n client.Notice) error {
+	select {
+	case s.chunkCh <- chunkMsg{notice: &n}:
+	case <-s.drainStop:
+	}
+	return nil
+}
+
+// noticeLabel renders a notice as a one-line spinner label, or "" when
+// it has no text. Warnings and errors carry a ⚠️ so they read as such.
+func noticeLabel(n client.Notice) string {
+	text := capLabel(collapseSpace(n.Text))
+	if text == "" {
+		return ""
+	}
+	if n.Level == "warning" || n.Level == "error" {
+		return "⚠️ " + text
+	}
+	return text
+}
+
 // drainChunks runs for the entire session lifetime, processing begin/end
 // turn control messages and chunk notifications in arrival order. It exits
 // when drainStop is closed. All per-turn state is local to this goroutine —
@@ -906,6 +943,10 @@ func (s *sessionState) drainChunks() {
 				}
 				td = nil
 				close(msg.endTurn) // ack: Prompt can proceed
+			case msg.notice != nil:
+				if l := noticeLabel(*msg.notice); td != nil && l != "" {
+					td.sink.ToolActivity(l)
+				}
 			case td != nil:
 				// Chunk within an active turn.
 				drainProcessChunk(msg.notif, td, &first, &chunkMode)
@@ -1050,20 +1091,14 @@ func toolActivityLabel(title string, kind acp.ToolKind) string {
 // line of a text block is considered, whitespace-collapsed and length-
 // guarded, so a multi-KB tool result cannot become the spinner label.
 func toolUpdateLabel(u *acp.SessionToolCallUpdate) string {
-	var title string
-	if u.Title != nil {
-		title = *u.Title
-	}
+	title, _ := u.Title.Value()
 	if l := capLabel(collapseSpace(title)); l != "" {
 		return l
 	}
-	if l := capLabel(updateContentLabel(u.Content)); l != "" {
+	if l := capLabel(updateContentLabel(patchVal(u.Content))); l != "" {
 		return l
 	}
-	var kind acp.ToolKind
-	if u.Kind != nil {
-		kind = *u.Kind
-	}
+	kind, _ := u.Kind.Value()
 	return capLabel(collapseSpace(string(kind)))
 }
 
@@ -1286,6 +1321,9 @@ func (r *Router) Prompt(ctx context.Context, convID, userID string, query []Turn
 	}
 
 	st, freshSeed, err := r.getOrCreate(ctx, convID, userID, query, opts.Host)
+	if answerLoginNeeded(err, sink) {
+		return nil
+	}
 	if err != nil {
 		r.failTurn(sink, "relay", err, nil)
 		return err
@@ -1410,6 +1448,25 @@ func (e provisionError) Error() string {
 	return "provision conv dir on the agent's host: " + e.err.Error()
 }
 func (e provisionError) Unwrap() error { return e.err }
+
+// loginNeededError is returned by getOrCreate when the agent reports
+// the user is not signed in; text is the login offer to show.
+type loginNeededError struct{ text string }
+
+func (e loginNeededError) Error() string { return "login needed" }
+
+// answerLoginNeeded finishes the turn with the login offer when err is a
+// loginNeededError. Not a failure, so plain text: Poe does not render
+// the text of error events.
+func answerLoginNeeded(err error, sink ChunkSink) bool {
+	var lne loginNeededError
+	if !errors.As(err, &lne) {
+		return false
+	}
+	_ = sink.Text(lne.text)
+	_ = sink.Done()
+	return true
+}
 
 // agentStartError marks a session that could not be created because the
 // agent process for the chosen host could not be started — a pooled
@@ -1560,6 +1617,9 @@ func (r *Router) recoverAndReplay(ctx context.Context, convID, userID string, qu
 	// intended behaviour here — the original leak was fir orphaning the OLD
 	// in-memory session, which session/release + the idle reaper now reclaim.
 	st, freshSeed, err := r.getOrCreate(ctx, convID, userID, query, opts.Host)
+	if answerLoginNeeded(err, sink) {
+		return nil
+	}
 	if err != nil {
 		r.failTurn(sink, "relay", err, nil)
 		return err
@@ -3214,6 +3274,13 @@ func (r *Router) getOrCreate(ctx context.Context, convID, userID string, query [
 		log.Printf("ERROR conv=%s: no agent for host %q: %v", convID, host, terr)
 		return nil, false, agentStartError{host: host, err: terr}
 	}
+	// The broker (and so !login) speaks to the default agent only; a
+	// pooled host's sign-in state is its own, so it is not preflighted.
+	if r.cfg.LoginNeeded != nil && target.Agent == r.cfg.Agent {
+		if text, need := r.cfg.LoginNeeded(ctx); need {
+			return nil, false, loginNeededError{text: text}
+		}
+	}
 
 	cwd := filepath.Join(r.cfg.StateDir, "convs", convDirName(convID))
 	r.dirs.Store(convDirName(convID), convID)
@@ -3711,4 +3778,10 @@ func (r *Router) AttachActive(convID, path, name string, inline bool) error {
 	}
 	kitlog.Debugf("mcp attach delivered %s (%s) inline=%v conv=%s", name, res.URL, inline, convID)
 	return nil
+}
+
+// patchVal returns a Patch's value, or the zero value when unset/null.
+func patchVal[T any](p acp.Patch[T]) T {
+	v, _ := p.Value()
+	return v
 }

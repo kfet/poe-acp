@@ -368,6 +368,7 @@ func main() {
 		Defaults:             defaults,
 		SystemPromptProvider: systemPromptProvider(cfgPath, stateDir),
 		AuthErrorHint:        broker.OfferLogin,
+		LoginNeeded:          broker.LoginNeeded,
 		Broker:               broker, // router.New wires its convo Manager in as the Controller
 		Version:              version,
 		AgentCmd:             *agentCmd,

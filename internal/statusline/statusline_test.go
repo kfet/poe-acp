@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	acp "github.com/coder/acp-go-sdk"
 )
 
 func TestProviderEmoji(t *testing.T) {
@@ -178,7 +180,7 @@ func TestSpinnerRendering(t *testing.T) {
 
 func TestParseMeta(t *testing.T) {
 	// Absent extension key — ok false.
-	mood, plan, ok := ParseMeta(map[string]any{"other.ext/v1": map[string]any{}})
+	mood, plan, ok := ParseMeta(meta(map[string]any{"other.ext/v1": map[string]any{}}))
 	if ok || mood != "" || plan != "" {
 		t.Errorf("absent: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
@@ -187,33 +189,33 @@ func TestParseMeta(t *testing.T) {
 		t.Error("nil meta should report ok=false")
 	}
 	// Present but empty payload — ok true, fields empty.
-	mood, plan, ok = ParseMeta(map[string]any{ExtensionID: map[string]any{}})
+	mood, plan, ok = ParseMeta(meta(map[string]any{ExtensionID: map[string]any{}}))
 	if !ok || mood != "" || plan != "" {
 		t.Errorf("empty payload: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
 	// Map-shaped payload (typical SDK decoding).
-	mood, plan, ok = ParseMeta(map[string]any{
+	mood, plan, ok = ParseMeta(meta(map[string]any{
 		ExtensionID: map[string]any{"mood": "steady", "plan": "2/5"},
-	})
+	}))
 	if !ok || mood != "steady" || plan != "2/5" {
 		t.Errorf("map payload: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
 	// RawMessage-shaped payload (alternative decoding path).
 	raw := json.RawMessage(`{"mood":"curious","plan":"1/3"}`)
-	mood, plan, ok = ParseMeta(map[string]any{ExtensionID: raw})
+	mood, plan, ok = ParseMeta(meta(map[string]any{ExtensionID: raw}))
 	if !ok || mood != "curious" || plan != "1/3" {
 		t.Errorf("raw payload: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
 	// Over-long fields are capped on parse.
 	long := strings.Repeat("x", MaxFieldRunes+5)
-	mood, _, _ = ParseMeta(map[string]any{ExtensionID: map[string]any{"mood": long}})
+	mood, _, _ = ParseMeta(meta(map[string]any{ExtensionID: map[string]any{"mood": long}}))
 	if r := []rune(mood); len(r) != MaxFieldRunes {
 		t.Errorf("parse cap: mood %d runes, want %d", len(r), MaxFieldRunes)
 	}
 	// Non-string values are ignored rather than rejected.
-	mood, plan, ok = ParseMeta(map[string]any{
+	mood, plan, ok = ParseMeta(meta(map[string]any{
 		ExtensionID: map[string]any{"mood": 42, "plan": "ok"},
-	})
+	}))
 	if !ok || mood != "" || plan != "ok" {
 		t.Errorf("non-string mood: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
@@ -253,18 +255,24 @@ func TestParseMetaFallbackUnmarshal(t *testing.T) {
 		Mood string `json:"mood"`
 		Plan string `json:"plan"`
 	}
-	mood, plan, ok := ParseMeta(map[string]any{
+	mood, plan, ok := ParseMeta(meta(map[string]any{
 		ExtensionID: emitted{Mood: "flat", Plan: "0/1"},
-	})
+	}))
 	if !ok || mood != "flat" || plan != "0/1" {
 		t.Errorf("fallback unmarshal: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
-	// Best-effort path on an unmarshallable input still returns ok=true
-	// with empty fields rather than panicking.
-	mood, plan, ok = ParseMeta(map[string]any{
-		ExtensionID: func() {}, // not JSON-marshallable
-	})
+	// Best-effort path on a payload that is not an object still returns
+	// ok=true with empty fields rather than panicking.
+	mood, plan, ok = ParseMeta(acp.Meta{ExtensionID: json.RawMessage(`42`)})
 	if !ok || mood != "" || plan != "" {
 		t.Errorf("unmarshallable: ok=%v mood=%q plan=%q", ok, mood, plan)
 	}
+}
+
+func meta(m map[string]any) acp.Meta {
+	out, err := acp.NewMeta(m)
+	if err != nil {
+		panic(err)
+	}
+	return out
 }

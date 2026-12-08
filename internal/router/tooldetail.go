@@ -139,11 +139,12 @@ func emitToolDetail(td *turnDef, id acp.ToolCallId, content []acp.ToolCallConten
 //     emits nothing at all: the start line already recorded the call.
 //     `failed` ALWAYS renders — failures must be loud.
 func emitToolResult(td *turnDef, first *bool, chunkMode *chunkKind, u *acp.SessionToolCallUpdate) {
-	if u.Status == nil {
+	status, ok := u.Status.Value()
+	if !ok {
 		return
 	}
 	var marker string
-	switch *u.Status {
+	switch status {
 	case acp.ToolCallStatusCompleted:
 		marker = "✓"
 	case acp.ToolCallStatusFailed:
@@ -169,15 +170,15 @@ func emitToolResult(td *turnDef, first *bool, chunkMode *chunkKind, u *acp.Sessi
 		return
 	}
 	title, kind := st.title, st.kind
-	if u.Title != nil && *u.Title != "" {
-		title = *u.Title
+	if t := patchVal(u.Title); t != "" {
+		title = t
 	}
-	if u.Kind != nil && *u.Kind != "" {
-		kind = *u.Kind
+	if k := patchVal(u.Kind); k != "" {
+		kind = k
 	}
 
-	blocks := st.dropSeen(detailBlocks(u.Content))
-	if *u.Status == acp.ToolCallStatusCompleted && len(blocks) == 0 {
+	blocks := st.dropSeen(detailBlocks(patchVal(u.Content)))
+	if status == acp.ToolCallStatusCompleted && len(blocks) == 0 {
 		// Silent success: the start line stands as the whole record.
 		// Nothing is written, so NOTHING is recorded either — not the
 		// stream position (chunkMode, the adjacency memory, the
