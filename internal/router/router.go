@@ -412,6 +412,9 @@ func isAuthRequired(err error) bool {
 type Router struct {
 	cfg Config
 
+	// titles tracks session retitles still in flight (title.go).
+	titles sync.WaitGroup
+
 	// uploader handles output-attachment uploads; nil when AccessKey
 	// is unset (feature disabled).
 	uploader *poeupload.Uploader
@@ -3395,6 +3398,7 @@ func (r *Router) getOrCreate(ctx context.Context, convID, userID string, query [
 		return nil, false, bindAgent(st.agent(), fmt.Errorf("acp new session: %w", nerr))
 	}
 	st.sessionID = sid
+	r.syncTitle(st.agent(), caps, convID, sid, query)
 	// Fallback path for new sessions: agent didn't advertise the cap,
 	// so inline the system prompt on the first user prompt.
 	if st.systemPrompt != "" && !caps.SystemPrompt {

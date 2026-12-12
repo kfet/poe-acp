@@ -1,7 +1,7 @@
 github.com/coder/acp-go-sdk v0.20.0 h1:nrDOWYLy7a32ZNi6OYqw1oDhr5j34pfKPXmGoxYlvBc=
 github.com/coder/acp-go-sdk v0.20.0/go.mod h1:yKzM/3R9uELp4+nBAwwtkS0aN1FOFjo11CNPy37yFko=
-github.com/kfet/acp-kit v0.54.2 h1:gW45BAtWOuBDgG0rWCAdKsLzKCe0sInE/73QBTEOCqg=
-github.com/kfet/acp-kit v0.54.2/go.mod h1:d/Mo5OWfyqzwAof2+oiM08l8R20LaXjcwEKm3l70lJY=
+github.com/kfet/acp-kit v0.55.0 h1:3A0o+2v2b1sW32CcEGvD3JEYXB/RAmEEkpfscCfN2KE=
+github.com/kfet/acp-kit v0.55.0/go.mod h1:d/Mo5OWfyqzwAof2+oiM08l8R20LaXjcwEKm3l70lJY=
 github.com/kfet/covgate v0.1.2 h1:29q7vN+GJ8cJeXdDwohaqAT02cCZA4HlEkzjVq0MuAA=
 github.com/kfet/covgate v0.1.2/go.mod h1:M1BHQum2HvbavZoKfnIm8qBUjPDsOb0QLFtkF0OLzlM=
 github.com/kfet/distkit v0.1.10 h1:OYMWKJlmW8bxkE8OonSsMFLWBm15MMD35TAcsloPpkY=
