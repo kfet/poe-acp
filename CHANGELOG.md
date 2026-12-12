@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-11
+
 ### Added
 
 - ACP `session/set_title`: a new agent session is titled after the conversation's first user message (truncated to 80 chars), when the agent advertises `sessionCapabilities.title`. Set in the background; failures are logged, never fail the turn. deps: `github.com/kfet/acp-kit` v0.54.2 → v0.55.0.
